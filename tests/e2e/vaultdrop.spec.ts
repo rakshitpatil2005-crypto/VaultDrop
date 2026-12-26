@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 
 /**
  * E2E tests run against the built SPA + API served by the Express server
@@ -15,24 +15,43 @@ async function signup(page: Page, email: string, password = "password123") {
   await expect(page).toHaveURL(/\/dashboard/);
 }
 
-async function uploadFile(page: Page, fileName: string, content: string) {
-  // Open the upload dialog from the dashboard.
+async function openUploadDialog(page: Page): Promise<Locator> {
   await page.getByRole("button", { name: /Upload file/ }).first().click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
+  return dialog;
+}
 
-  // Set the file on the hidden input.
+async function uploadFile(
+  page: Page,
+  fileName: string,
+  content: string,
+  opts?: { oneTime?: boolean; maxDownloads?: number },
+): Promise<Locator> {
+  const dialog = await openUploadDialog(page);
+
   await dialog.locator("input[type=file]").setInputFiles({
     name: fileName,
     mimeType: "text/plain",
     buffer: Buffer.from(content),
   });
 
-  // Create the link.
+  if (opts?.oneTime) {
+    await dialog.getByRole("checkbox", { name: /One-time download/ }).check();
+  }
+  if (opts?.maxDownloads) {
+    await dialog.getByLabel(/Download limit/).fill(String(opts.maxDownloads));
+  }
+
   await dialog.getByRole("button", { name: "Create link" }).click();
-  // Wait for the success state.
   await expect(dialog.getByText("Upload complete")).toBeVisible();
   return dialog;
+}
+
+async function readLinkToken(dialog: Locator): Promise<string> {
+  const urlText = await dialog.locator("p.font-mono").textContent();
+  expect(urlText).toContain("/d/");
+  return urlText!.split("/d/")[1];
 }
 
 test.describe("auth flow", () => {
@@ -40,15 +59,12 @@ test.describe("auth flow", () => {
     const email = `e2e-${Date.now()}@test.local`;
     await signup(page, email);
 
-    // Dashboard is reachable.
     await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
 
-    // Log out.
-    await page.getByRole("button", { name: "Account" }).click();
+    await page.getByRole("button", { name: "Account menu" }).click();
     await page.getByRole("button", { name: "Log out" }).click();
     await expect(page).toHaveURL(/\/$/);
 
-    // Log back in.
     await page.goto("/login");
     await page.getByLabel("Email").fill(email);
     await page.getByLabel("Password").fill("password123");
@@ -59,7 +75,7 @@ test.describe("auth flow", () => {
   test("wrong password shows a friendly error", async ({ page }) => {
     const email = `e2e-bad-${Date.now()}@test.local`;
     await signup(page, email);
-    await page.getByRole("button", { name: "Account" }).click();
+    await page.getByRole("button", { name: "Account menu" }).click();
     await page.getByRole("button", { name: "Log out" }).click();
 
     await page.goto("/login");
@@ -71,25 +87,20 @@ test.describe("auth flow", () => {
 });
 
 test.describe("upload & share", () => {
-  test("upload a file and get a working download link", async ({ page }) => {
+  test("upload a file and download it via the public link", async ({ page }) => {
     const email = `e2e-up-${Date.now()}@test.local`;
     await signup(page, email);
 
     const dialog = await uploadFile(page, "e2e.txt", FILE_CONTENT);
+    const token = await readLinkToken(dialog);
 
-    // Grab the link URL from the success panel.
-    const urlText = await dialog.locator("p.font-mono").textContent();
-    expect(urlText).toContain("/d/");
-    const token = urlText!.split("/d/")[1];
-
-    // Open the public share page in a new context (no auth).
     const ctx = await page.context().browser()!.newContext();
     const pub = await ctx.newPage();
     await pub.goto(`/d/${token}`);
 
-    await expect(pub.getByRole("heading", { name: /note|e2e/i }).or(pub.locator(".text-3xl"))).toBeVisible();
-    // Download button present (no password).
-    // Verify the downloaded content.
+    // No password -> a download button is shown.
+    await expect(pub.getByRole("button", { name: /Download file/ })).toBeVisible();
+
     const [download] = await Promise.all([
       pub.waitForEvent("download"),
       pub.getByRole("button", { name: /Download file/ }).click(),
@@ -104,19 +115,36 @@ test.describe("upload & share", () => {
     const email = `e2e-once-${Date.now()}@test.local`;
     await signup(page, email);
 
-    const dialog = await uploadFile(page, "once.txt", "once only");
-    const urlText = await dialog.locator("p.font-mono").textContent();
-    const token = urlText!.split("/d/")[1];
+    const dialog = await uploadFile(page, "once.txt", "once only", { oneTime: true });
+    const token = await readLinkToken(dialog);
 
     const ctx = await page.context().browser()!.newContext();
     const pub = await ctx.newPage();
     await pub.goto(`/d/${token}`);
 
-    // First download succeeds.
     await pub.getByRole("button", { name: /Download file/ }).click();
     await pub.waitForEvent("download");
 
-    // Second attempt hits the limit page.
+    // A consumed one-time link is revoked.
+    await pub.goto(`/d/${token}`);
+    await expect(pub.getByRole("heading", { name: /revoked|limit/i })).toBeVisible();
+    await ctx.close();
+  });
+
+  test("download-limit link shows the limit page when exhausted", async ({ page }) => {
+    const email = `e2e-limit-${Date.now()}@test.local`;
+    await signup(page, email);
+
+    const dialog = await uploadFile(page, "limit.txt", "limited", { maxDownloads: 1 });
+    const token = await readLinkToken(dialog);
+
+    const ctx = await page.context().browser()!.newContext();
+    const pub = await ctx.newPage();
+    await pub.goto(`/d/${token}`);
+
+    await pub.getByRole("button", { name: /Download file/ }).click();
+    await pub.waitForEvent("download");
+
     await pub.goto(`/d/${token}`);
     await expect(pub.getByRole("heading", { name: /limit reached/i })).toBeVisible();
     await ctx.close();
@@ -124,18 +152,21 @@ test.describe("upload & share", () => {
 });
 
 test.describe("navigation & UX", () => {
-  test("mobile drawer opens and closes on navigation", async ({ page }) => {
-    const email = `e2e-nav-${Date.now()}@test.local`;
-    await signup(page, email);
+  test.describe("mobile layout", () => {
+    // Force a mobile viewport so the hamburger is visible on every project.
+    test.use({ viewport: { width: 390, height: 844 } });
 
-    // On mobile, the hamburger opens the drawer.
-    await page.getByRole("button", { name: "Open menu" }).click();
-    await expect(page.getByRole("navigation")).toBeVisible();
+    test("mobile drawer opens and closes on navigation", async ({ page }) => {
+      const email = `e2e-nav-${Date.now()}@test.local`;
+      await signup(page, email);
 
-    // Navigating via the drawer closes it.
-    await page.getByRole("link", { name: /Links/ }).click();
-    await expect(page).toHaveURL(/\/links/);
-    await expect(page.getByRole("navigation")).toBeHidden();
+      await page.getByRole("button", { name: "Open menu" }).click();
+      await expect(page.getByRole("navigation")).toBeVisible();
+
+      await page.getByRole("link", { name: /Links/ }).click();
+      await expect(page).toHaveURL(/\/links/);
+      await expect(page.getByRole("navigation")).toBeHidden();
+    });
   });
 
   test("unknown route shows a friendly 404", async ({ page }) => {
@@ -143,10 +174,8 @@ test.describe("navigation & UX", () => {
     await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
   });
 
-  test("expired link shows the expired page", async ({ page }) => {
-    // A token that never existed resolves to "not found" / expired handling.
+  test("non-existent share link shows a friendly state", async ({ page }) => {
     await page.goto("/d/definitely-not-a-real-token");
-    // The share view should render a friendly state (not found or expired).
     await expect(page.getByRole("heading", { name: /not found|expired|revoked|limit/i })).toBeVisible();
   });
 });

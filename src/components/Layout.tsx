@@ -75,6 +75,7 @@ export function Layout() {
             <div className="relative">
               <button
                 onClick={() => setMenuOpen((v) => !v)}
+                aria-label="Account menu"
                 className="flex items-center gap-2 rounded-lg border border-vault-border bg-vault-bg/50 px-3 py-1.5 text-sm transition hover:bg-vault-bg/70"
               >
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-vault-accent to-vault-accent2 text-xs">

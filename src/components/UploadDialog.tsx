@@ -222,8 +222,8 @@ export function UploadDialog({ open, onClose, onCreated }: UploadDialogProps) {
                 One-time download
               </label>
               <div>
-                <label className="vd-label">Download limit (optional)</label>
-                <input type="number" min={1} max={1000} placeholder="Unlimited" value={maxDownloads} onChange={(e) => setMaxDownloads(e.target.value)} className="vd-input" />
+                <label className="vd-label" htmlFor="download-limit">Download limit (optional)</label>
+                <input id="download-limit" type="number" min={1} max={1000} placeholder="Unlimited" value={maxDownloads} onChange={(e) => setMaxDownloads(e.target.value)} className="vd-input" />
               </div>
             </div>
 
