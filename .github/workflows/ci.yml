@@ -56,8 +56,15 @@ jobs:
 
       - name: Run e2e tests
         # Desktop (Chrome) + mobile (Pixel 7) projects. The webServer builds the
-        # SPA + API and serves both from one origin.
-        run: npm run test:e2e
+        # SPA + API and serves both from one origin. Use the JSON + HTML
+        # reporters so failures can be summarized as a PR comment (the raw job
+        # logs are blob-hosted and not always reachable) and the HTML report is
+        # uploaded as an artifact. pipefail preserves Playwright's exit code.
+        run: set -o pipefail; npx playwright test --reporter=html,json 2>&1 | tee e2e-report.json
+
+      - name: Post e2e failures to PR
+        if: ${{ failure() }}
+        run: node scripts/post-e2e-comment.mjs e2e-report.json
 
       - name: Upload Playwright report
         if: ${{ !cancelled() }}
