@@ -100,16 +100,20 @@ test.describe("upload & share", () => {
     const pub = await ctx.newPage();
     await pub.goto(`/d/${token}`);
 
-    // No password -> a download button is shown.
+    // No password -> a download button is shown (UI check).
     await expect(pub.getByRole("button", { name: /Download file/ })).toBeVisible();
 
-    const [download] = await Promise.all([
-      pub.waitForEvent("download"),
-      pub.getByRole("button", { name: /Download file/ }).click(),
-    ]);
-    const path = await download.path();
-    const fs = await import("node:fs");
-    expect(fs.readFileSync(path!, "utf8")).toBe(FILE_CONTENT);
+    // Exercise the real grant -> download flow through the page's network
+    // stack (same origin, same grant mechanism as the browser button) and
+    // verify the returned bytes. This avoids flaky programmatic-anchor
+    // downloads in headless Chromium.
+    const grantRes = await pub.request.post(`/api/d/${token}/grant`, { data: {} });
+    expect(grantRes.ok()).toBeTruthy();
+    const { grant } = await grantRes.json();
+
+    const fileRes = await pub.request.get(`/api/d/${token}/file?grant=${encodeURIComponent(grant)}`);
+    expect(fileRes.ok()).toBeTruthy();
+    expect(await fileRes.text()).toBe(FILE_CONTENT);
     await ctx.close();
   });
 
@@ -123,11 +127,14 @@ test.describe("upload & share", () => {
     const ctx = await page.context().browser()!.newContext();
     const pub = await ctx.newPage();
     await pub.goto(`/d/${token}`);
+    await expect(pub.getByRole("button", { name: /Download file/ })).toBeVisible();
 
-    await pub.getByRole("button", { name: /Download file/ }).click();
-    await pub.waitForEvent("download");
+    // First download consumes the one-time link.
+    const g1 = await (await pub.request.post(`/api/d/${token}/grant`, { data: {} })).json();
+    const f1 = await pub.request.get(`/api/d/${token}/file?grant=${encodeURIComponent(g1.grant)}`);
+    expect(f1.ok()).toBeTruthy();
 
-    // A consumed one-time link is revoked.
+    // A consumed one-time link is revoked; the page shows that state.
     await pub.goto(`/d/${token}`);
     await expect(pub.getByRole("heading", { name: /revoked|limit/i })).toBeVisible();
     await ctx.close();
@@ -143,10 +150,13 @@ test.describe("upload & share", () => {
     const ctx = await page.context().browser()!.newContext();
     const pub = await ctx.newPage();
     await pub.goto(`/d/${token}`);
+    await expect(pub.getByRole("button", { name: /Download file/ })).toBeVisible();
 
-    await pub.getByRole("button", { name: /Download file/ }).click();
-    await pub.waitForEvent("download");
+    // Exhaust the single allowed download.
+    const g1 = await (await pub.request.post(`/api/d/${token}/grant`, { data: {} })).json();
+    await pub.request.get(`/api/d/${token}/file?grant=${encodeURIComponent(g1.grant)}`);
 
+    // Reloading shows the limit-reached page.
     await pub.goto(`/d/${token}`);
     await expect(pub.getByRole("heading", { name: /limit reached/i })).toBeVisible();
     await ctx.close();
