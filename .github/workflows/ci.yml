@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main, arena/**]
+  pull_request:
+    branches: [main]
+
+jobs:
+  quality:
+    name: Typecheck, test, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        # Install even at NODE_ENV=production so build tools (esbuild, prisma,
+        # vite, typescript) are present on Vercel and in CI.
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit + API build tests
+        # Includes the test that builds the API as Vercel does and loads it in
+        # plain Node. Exit codes are not masked.
+        run: npm test
+
+      - name: Production build
+        run: npm run build
+
+  e2e:
+    name: Browser tests (desktop + mobile)
+    runs-on: ubuntu-latest
+    needs: quality
+    # Permission to post a failure-summary PR comment (the raw job logs are
+    # blob-hosted and not always reachable from dev sandboxes).
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Run e2e tests
+        # Desktop (Chrome) + mobile (Pixel 7) projects. The webServer builds the
+        # SPA + API and serves both from one origin. Use the JSON + HTML
+        # reporters: stdout (the JSON report) goes to e2e-report.json via tee,
+        # while webServer logs go to e2e-stderr.log so the JSON stays clean for
+        # parsing. pipefail preserves Playwright's exit code.
+        run: set -o pipefail; npx playwright test --reporter=html,json 2> e2e-stderr.log | tee e2e-report.json
+
+      - name: Post e2e failures to PR
+        if: ${{ failure() }}
+        # Summarize each failed test as a PR comment (readable via the API) so
+        # e2e failures are diagnosable without opening the blob-hosted job logs.
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: node scripts/post-e2e-comment.mjs e2e-report.json
+
+      - name: Upload Playwright report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 7
+          if-no-files-found: ignore

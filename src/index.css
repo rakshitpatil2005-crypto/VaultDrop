@@ -1,0 +1,118 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: #070a12;
+  color: #e7ecf5;
+  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* ---------- Reusable component classes ---------- */
+@layer components {
+  .vd-surface {
+    @apply rounded-2xl border border-vault-border bg-vault-panel/70 backdrop-blur-sm shadow-panel;
+  }
+  .vd-surface-2 {
+    @apply rounded-2xl border border-vault-border bg-vault-panel/40;
+  }
+  .vd-input {
+    @apply w-full rounded-xl border border-vault-border bg-vault-bg/60 px-4 py-3 text-sm text-slate-100
+      placeholder:text-slate-500 outline-none transition focus:border-vault-accent focus:ring-2
+      focus:ring-vault-accent/40 dark:text-slate-100;
+  }
+  .vd-label {
+    @apply mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400;
+  }
+  .vd-chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-vault-border bg-vault-bg/50 px-2.5 py-1
+      text-xs font-medium text-slate-300;
+  }
+  .vd-btn {
+    @apply inline-flex select-none items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold
+      transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .vd-btn-primary {
+    @apply vd-btn bg-gradient-to-r from-vault-accent to-vault-accent2 text-white shadow-glow
+      hover:brightness-110;
+  }
+  .vd-btn-ghost {
+    @apply vd-btn border border-vault-border bg-vault-bg/40 text-slate-200 hover:bg-vault-bg/70;
+  }
+  .vd-btn-danger {
+    @apply vd-btn bg-vault-danger/90 text-white hover:brightness-110;
+  }
+}
+
+/* ---------- Reduced motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---------- Scrollbar ---------- */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: #1c2740;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ---------- Ripple ---------- */
+.ripple-span {
+  position: absolute;
+  border-radius: 999px;
+  transform: scale(0);
+  background: rgba(255, 255, 255, 0.35);
+  pointer-events: none;
+}
+
+/* ---------- Skeleton ---------- */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: #131c30;
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(120, 150, 220, 0.12), transparent);
+  animation: shimmer 1.6s infinite;
+}
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* ---------- Focus ring a11y ---------- */
+:focus-visible {
+  outline: 2px solid #5b8cff;
+  outline-offset: 2px;
+}
