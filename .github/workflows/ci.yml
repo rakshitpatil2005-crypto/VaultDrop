@@ -64,6 +64,10 @@ jobs:
 
       - name: Post e2e failures to PR
         if: ${{ failure() }}
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: node scripts/post-e2e-comment.mjs e2e-report.json
 
       - name: Upload Playwright report
