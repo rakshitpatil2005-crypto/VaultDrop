@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 
 interface ModalProps {
@@ -8,7 +8,7 @@ interface ModalProps {
   title?: ReactNode;
   children: ReactNode;
   size?: "sm" | "md" | "lg";
-  /** Close automatically when the route changes. */
+  /** Close automatically when the route changes while open. */
   closeOnNav?: boolean;
 }
 
@@ -19,17 +19,24 @@ interface ModalProps {
 export function Modal({ open, onClose, title, children, size = "md", closeOnNav = true }: ModalProps) {
   const reduce = useReducedMotion() ?? false;
   const location = useLocation();
+  // The route at the moment the modal opened. If the route later changes, we
+  // close. Using a ref avoids closing on the opening render itself.
+  const openAtRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!open || !closeOnNav) return;
-    const id = setTimeout(onClose, 0);
-    // Re-run when the pathname changes.
-    return () => {
-      void id;
+    if (!open) {
+      openAtRef.current = null;
+      return;
+    }
+    if (openAtRef.current === null) {
+      openAtRef.current = location.pathname;
+      return;
+    }
+    // Only close if the route actually changed after opening.
+    if (location.pathname !== openAtRef.current) {
       onClose();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.pathname, closeOnNav]);
+    }
+  }, [location.pathname, open, closeOnNav, onClose]);
 
   useEffect(() => {
     if (!open) return;
