@@ -7,7 +7,8 @@
  * Usage: node scripts/post-e2e-comment.mjs <report.json>
  * Env: GH_TOKEN / GITHUB_TOKEN, PR_NUMBER (from the workflow).
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync, unlinkSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 
 const reportPath = process.argv[2];
 if (!reportPath) {
@@ -111,11 +112,9 @@ function postComment(body) {
     return;
   }
   // Use gh with a temp file to avoid shell quoting issues.
-  const { writeFileSync, unlinkSync } = require("node:fs");
   const tmp = `/tmp/e2e-comment-${Date.now()}.md`;
   writeFileSync(tmp, body);
   try {
-    const { execFileSync } = require("node:child_process");
     execFileSync("gh", ["api", `repos/${repo}/issues/${prNumber}/comments`, "-f", `body@${tmp}`], {
       stdio: "inherit",
     });
