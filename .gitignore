@@ -1,0 +1,15 @@
+node_modules/
+dist/
+dist-api/
+.vercel/
+coverage/
+playwright-report/
+test-results/
+*.log
+.env
+.env.local
+.env.*.local
+.DS_Store
+.vscode/
+*.tsbuildinfo
+prisma/migrations/dev.db

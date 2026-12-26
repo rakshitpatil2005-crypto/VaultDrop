@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#070a12" />
+    <meta name="description" content="VaultDrop — secure file sharing with expiring, one-time, password-protected links." />
+    <title>VaultDrop — Secure file sharing</title>
+    <script>
+      // Apply saved theme before paint to avoid flash; respects OS preference.
+      (function () {
+        try {
+          var t = localStorage.getItem("vaultdrop-theme");
+          if (t === "light") document.documentElement.classList.remove("dark");
+          else if (t === "dark") document.documentElement.classList.add("dark");
+          else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches)
+            document.documentElement.classList.remove("dark");
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,76 @@
+// VaultDrop database schema (Supabase PostgreSQL).
+// Run `npx prisma generate` after editing, and `npx prisma db push` (or a
+// migration) to apply it to your Supabase database.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                 String      @id @default(cuid())
+  email              String      @unique
+  passwordHash       String
+  displayName        String?
+  createdAt          DateTime    @default(now())
+  storageUsedBytes   BigInt      @default(0)
+  wrongPasswordCount Int         @default(0)
+  lockedUntil        DateTime?
+  files              File[]
+  links              ShareLink[]
+  activities         Activity[]
+}
+
+model File {
+  id          String      @id @default(cuid())
+  owner       User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  ownerId     String
+  fileName    String
+  sizeBytes   BigInt
+  mimeType    String
+  storageKey  String      @unique
+  createdAt   DateTime    @default(now())
+  deletedAt   DateTime?
+  links       ShareLink[]
+
+  @@index([ownerId])
+}
+
+model ShareLink {
+  id            String   @id @default(cuid())
+  owner         User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  ownerId       String
+  file          File     @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  fileId        String
+  tokenHash     String   @unique
+  passwordHash  String?
+  expiresAt     DateTime
+  maxDownloads  Int?
+  downloadCount Int      @default(0)
+  oneTime       Boolean  @default(false)
+  revoked       Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  fileName      String
+  fileSize      BigInt
+  fileType      String
+  storageKey    String
+
+  @@index([ownerId])
+  @@index([tokenHash])
+}
+
+model Activity {
+  id      String   @id @default(cuid())
+  owner   User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  ownerId String
+  type    String
+  detail  String
+  at      DateTime @default(now())
+  meta    Json?
+
+  @@index([ownerId])
+}
