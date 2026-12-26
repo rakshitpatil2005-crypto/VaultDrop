@@ -33,6 +33,8 @@ const rawEnv = {
   VAULTDROP_ALLOWED_TYPES: process.env.VAULTDROP_ALLOWED_TYPES,
   VAULTDROP_MAX_WRONG_PASSWORD: process.env.VAULTDROP_MAX_WRONG_PASSWORD,
   VAULTDROP_LOCK_MINUTES: process.env.VAULTDROP_LOCK_MINUTES,
+  VAULTDROP_SIGNUP_RATE_MAX: process.env.VAULTDROP_SIGNUP_RATE_MAX,
+  VAULTDROP_LOGIN_RATE_MAX: process.env.VAULTDROP_LOGIN_RATE_MAX,
 };
 
 const schema = z.object({
@@ -51,6 +53,8 @@ const schema = z.object({
   VAULTDROP_ALLOWED_TYPES: z.string().default(""),
   VAULTDROP_MAX_WRONG_PASSWORD: z.coerce.number().int().positive().default(5),
   VAULTDROP_LOCK_MINUTES: z.coerce.number().int().positive().default(15),
+  VAULTDROP_SIGNUP_RATE_MAX: z.coerce.number().int().positive().default(10),
+  VAULTDROP_LOGIN_RATE_MAX: z.coerce.number().int().positive().default(20),
 });
 
 export type AppConfig = z.infer<typeof schema>;

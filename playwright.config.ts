@@ -47,6 +47,10 @@ export default defineConfig({
       PORT: String(PORT),
       VAULTDROP_BASE_URL: BASE_URL,
       SESSION_SECRET: "e2e-test-session-secret-not-for-production-use",
+      // The e2e suite signs up many accounts from one IP; raise the per-IP
+      // rate limits so tests don't trip the production protection.
+      VAULTDROP_SIGNUP_RATE_MAX: "1000",
+      VAULTDROP_LOGIN_RATE_MAX: "1000",
     },
   },
 });

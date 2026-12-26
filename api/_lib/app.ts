@@ -202,7 +202,7 @@ export function createApp(opts: CreateAppOptions = {}) {
   app.post(
     "/api/auth/signup",
     asyncHandler(async (req, res) => {
-      const rl = rateLimit("signup", clientKey(req, "anon"), 10, 60_000);
+      const rl = rateLimit("signup", clientKey(req, "anon"), config.VAULTDROP_SIGNUP_RATE_MAX, 60_000);
       if (!rl.allowed) return res.status(429).json({ error: { code: "rate_limited", message: "Too many signups. Try again shortly.", details: { retryAfterSec: rl.retryAfterSec } } });
       const body = signupSchema.parse(req.body);
       const repo = getRepo();
@@ -223,7 +223,7 @@ export function createApp(opts: CreateAppOptions = {}) {
   app.post(
     "/api/auth/login",
     asyncHandler(async (req, res) => {
-      const rl = rateLimit("login", clientKey(req, "anon"), 20, 60_000);
+      const rl = rateLimit("login", clientKey(req, "anon"), config.VAULTDROP_LOGIN_RATE_MAX, 60_000);
       if (!rl.allowed) return res.status(429).json({ error: { code: "rate_limited", message: "Too many attempts. Try again shortly.", details: { retryAfterSec: rl.retryAfterSec } } });
       const body = loginSchema.parse(req.body);
       const repo = getRepo();
