@@ -50,13 +50,16 @@ export function useLogout() {
   return useMutation({
     mutationFn: api.logout,
     onSuccess: () => {
-      // Navigate to the public home page FIRST, then clear the session cache.
-      // Clearing the cache while still on a protected route makes <Protected>
-      // render <Navigate to="/login">, which races with (and wins over) this
-      // navigation. Batching the route change to "/" (a public route, so
-      // Protected unmounts) before the cache clear avoids the redirect.
+      // Navigate to the public home page first. Clearing the me cache while
+      // still on a protected route makes <Protected> render <Navigate to=
+      // "/login">, and that redirect races with (and overrides) this
+      // navigation. Defer the cache clear until after the route change to "/"
+      // has committed — by then <Protected> has unmounted, so no /login
+      // redirect fires and the browser stays on the home page.
       navigate("/", { replace: true });
-      qc.setQueryData(qk.me, { user: null });
+      setTimeout(() => {
+        qc.setQueryData(qk.me, { user: null });
+      }, 0);
     },
   });
 }
