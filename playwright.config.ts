@@ -36,5 +36,16 @@ export default defineConfig({
     timeout: 180000,
     stdout: "pipe",
     stderr: "pipe",
+    // Deterministic, secret-free test environment. Pinning these here means the
+    // server always starts in mock mode with a valid session secret regardless
+    // of any NODE_ENV=production set by the ambient CI environment (which would
+    // otherwise reject the default SESSION_SECRET and crash at startup).
+    env: {
+      NODE_ENV: "test",
+      VAULTDROP_ENV: "mock",
+      PORT: String(PORT),
+      VAULTDROP_BASE_URL: BASE_URL,
+      SESSION_SECRET: "e2e-test-session-secret-not-for-production-use",
+    },
   },
 });

@@ -77,6 +77,8 @@ test.describe("auth flow", () => {
     await signup(page, email);
     await page.getByRole("button", { name: "Account menu" }).click();
     await page.getByRole("button", { name: "Log out" }).click();
+    // Wait for the logout navigation to settle before navigating again.
+    await expect(page).toHaveURL(/\/$/);
 
     await page.goto("/login");
     await page.getByLabel("Email").fill(email);

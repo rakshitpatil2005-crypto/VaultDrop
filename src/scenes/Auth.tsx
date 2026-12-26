@@ -28,13 +28,15 @@ export function Auth({ mode }: { mode: Mode }) {
     setError(null);
     try {
       if (isSignup) {
-        await signup.mutateAsync({ email, password, displayName: displayName || null });
-        await qc.invalidateQueries({ queryKey: qk.me });
+        const { user } = await signup.mutateAsync({ email, password, displayName: displayName || null });
+        // Set the session data immediately so Protected doesn't see a stale
+        // { user: null } cache and redirect back to /login.
+        qc.setQueryData(qk.me, { user });
         bigConfetti();
         navigate("/dashboard");
       } else {
-        await login.mutateAsync({ email, password });
-        await qc.invalidateQueries({ queryKey: qk.me });
+        const { user } = await login.mutateAsync({ email, password });
+        qc.setQueryData(qk.me, { user });
         navigate("/dashboard");
       }
     } catch (err) {
