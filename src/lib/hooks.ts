@@ -7,6 +7,21 @@ import {
 } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { api, ApiError } from "./api";
+
+// True while a logout is in progress. <Protected> checks this so it does not
+// redirect to /login when the session cache is cleared while the route is still
+// transitioning out (the app uses <AnimatePresence mode="wait">, so the old
+// route — and Protected — stay mounted during the exit animation). Without this,
+// clearing the cache makes Protected render <Navigate to="/login">, which
+// races with and overrides the logout navigation to the home page.
+let loggingOut = false;
+export function isLoggingOut(): boolean {
+  return loggingOut;
+}
+function setLoggingOut(v: boolean): void {
+  loggingOut = v;
+}
+
 import type {
   ActivityItem,
   FileView,
@@ -50,16 +65,15 @@ export function useLogout() {
   return useMutation({
     mutationFn: api.logout,
     onSuccess: () => {
-      // Navigate to the public home page first. Clearing the me cache while
-      // still on a protected route makes <Protected> render <Navigate to=
-      // "/login">, and that redirect races with (and overrides) this
-      // navigation. Defer the cache clear until after the route change to "/"
-      // has committed — by then <Protected> has unmounted, so no /login
-      // redirect fires and the browser stays on the home page.
+      // Set the logging-out flag before clearing the cache so <Protected> does
+      // not redirect to /login while the route is still transitioning out
+      // (AnimatePresence mode="wait" keeps it mounted during the exit
+      // animation). Navigate to the public home page, clear the session cache,
+      // then reset the flag after the transition has had time to complete.
+      setLoggingOut(true);
       navigate("/", { replace: true });
-      setTimeout(() => {
-        qc.setQueryData(qk.me, { user: null });
-      }, 0);
+      qc.setQueryData(qk.me, { user: null });
+      setTimeout(() => setLoggingOut(false), 2000);
     },
   });
 }
