@@ -57,10 +57,10 @@ jobs:
       - name: Run e2e tests
         # Desktop (Chrome) + mobile (Pixel 7) projects. The webServer builds the
         # SPA + API and serves both from one origin. Use the JSON + HTML
-        # reporters so failures can be summarized as a PR comment (the raw job
-        # logs are blob-hosted and not always reachable) and the HTML report is
-        # uploaded as an artifact. pipefail preserves Playwright's exit code.
-        run: set -o pipefail; npx playwright test --reporter=html,json 2>&1 | tee e2e-report.json
+        # reporters: stdout (the JSON report) goes to e2e-report.json via tee,
+        # while webServer logs go to e2e-stderr.log so the JSON stays clean for
+        # parsing. pipefail preserves Playwright's exit code.
+        run: set -o pipefail; npx playwright test --reporter=html,json 2> e2e-stderr.log | tee e2e-report.json
 
       - name: Post e2e failures to PR
         if: ${{ failure() }}
@@ -69,6 +69,25 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: node scripts/post-e2e-comment.mjs e2e-report.json
+
+      - name: Commit e2e failure summary (fallback)
+        if: ${{ failure() }}
+        # If the PR comment could not be posted, commit the summary to a
+        # non-triggering branch so it is readable via the GitHub contents API.
+        run: |
+          if [ -f e2e-failures.md ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git checkout -b e2e-diag
+            git add e2e-failures.md
+            git commit -m "ci: e2e failure summary" || true
+            git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" e2e-diag
+          else
+            echo "No e2e-failures.md to commit."
+          fi
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
 
       - name: Upload Playwright report
         if: ${{ !cancelled() }}
