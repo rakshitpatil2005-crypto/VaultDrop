@@ -8,9 +8,10 @@
  * CI step conclusion reflects whether the summary was delivered.
  *
  * Usage: node scripts/post-e2e-comment.mjs <report.json>
- * Env: GH_TOKEN / GITHUB_TOKEN, PR_NUMBER, GITHUB_REPOSITORY.
+ * Env: PR_NUMBER, GITHUB_REPOSITORY (gh is pre-authenticated on runners).
  */
 import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 
 const reportPath = process.argv[2];
 if (!reportPath) {
@@ -18,7 +19,13 @@ if (!reportPath) {
   process.exit(2);
 }
 
-const raw = readFileSync(reportPath, "utf8");
+let raw = "";
+try {
+  raw = readFileSync(reportPath, "utf8");
+} catch (e) {
+  console.error(`Could not read report file ${reportPath}: ${e.message}`);
+  process.exit(1);
+}
 
 /** Find the largest balanced {...} JSON object in a string (handles noise). */
 function extractJson(text) {
@@ -100,31 +107,46 @@ if (!report || !Array.isArray(report.suites)) {
 }
 
 const prNumber = process.env.PR_NUMBER;
-const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
 const repo = process.env.GITHUB_REPOSITORY;
-
-if (!prNumber || !token || !repo) {
-  console.error("Missing PR_NUMBER/token/repo; cannot post comment. Body was:\n");
+if (!prNumber || !repo) {
+  console.error("Missing PR_NUMBER/GITHUB_REPOSITORY; cannot post comment. Body was:\n");
   console.error(body);
   process.exit(1);
 }
 
-const res = await fetch(`https://api.github.com/repos/${repo}/issues/${prNumber}/comments`, {
-  method: "POST",
-  headers: {
-    Authorization: `Bearer ${token}`,
-    Accept: "application/vnd.github+json",
-    "X-GitHub-Api-Version": "2022-11-28",
-    "Content-Type": "application/json",
-  },
-  body: JSON.stringify({ body }),
+const payload = JSON.stringify({ body });
+
+// Primary: gh (pre-authenticated on GitHub-hosted runners).
+const gh = spawnSync("gh", ["api", `repos/${repo}/issues/${prNumber}/comments`, "--input", "-"], {
+  input: payload,
+  encoding: "utf8",
 });
-
-if (!res.ok) {
-  const text = await res.text();
-  console.error(`Failed to post comment: HTTP ${res.status}\n${text}\n\nBody was:\n`);
-  console.error(body);
-  process.exit(1);
+if (gh.status === 0) {
+  console.log(`Posted E2E summary to PR #${prNumber} via gh.`);
+  process.exit(0);
 }
 
-console.log(`Posted E2E summary to PR #${prNumber}.`);
+// Fallback: direct API with the token.
+const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
+if (token) {
+  const res = await fetch(`https://api.github.com/repos/${repo}/issues/${prNumber}/comments`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      "Content-Type": "application/json",
+    },
+    body: payload,
+  });
+  if (res.ok) {
+    console.log(`Posted E2E summary to PR #${prNumber} via fetch.`);
+    process.exit(0);
+  }
+  console.error(`fetch failed: HTTP ${res.status} ${await res.text()}`);
+}
+
+console.error(`Could not post comment. gh exit=${gh.status} stderr=${gh.stderr || ""}`);
+console.error("Body was:\n");
+console.error(body);
+process.exit(1);
