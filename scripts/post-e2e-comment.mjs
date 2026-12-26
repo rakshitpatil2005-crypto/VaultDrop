@@ -7,7 +7,7 @@
  * unparseable — so the PR always receives diagnostics. Exits 0 on success.
  *
  * Usage: node scripts/post-e2e-comment.mjs <report.json>
- * Env: PR_NUMBER, GITHUB_REPOSITORY (gh is pre-authenticated on runners).
+ * Env: PR_NUMBER, GITHUB_REPOSITORY, GITHUB_TOKEN / GH_TOKEN.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -107,33 +107,38 @@ if (!body) {
 const prNumber = process.env.PR_NUMBER;
 const repo = process.env.GITHUB_REPOSITORY;
 
-function post(payload) {
-  // Primary: gh (pre-authenticated on GitHub-hosted runners).
+async function post(payload) {
+  const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
+
+  // Primary: direct API with the token (reliable, permissions-controlled).
+  if (token) {
+    const res = await fetch(`https://api.github.com/repos/${repo}/issues/${prNumber}/comments`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "Content-Type": "application/json",
+      },
+      body: payload,
+    });
+    if (res.ok) return { ok: true, via: "fetch" };
+    const text = await res.text();
+    // Fallback: gh (pre-authenticated on runners) if the token lacks permission.
+    const gh = spawnSync("gh", ["api", `repos/${repo}/issues/${prNumber}/comments`, "--input", "-"], {
+      input: payload,
+      encoding: "utf8",
+    });
+    if (gh.status === 0) return { ok: true, via: "gh" };
+    return { ok: false, err: `fetch HTTP ${res.status}: ${text} (gh exit=${gh.status})` };
+  }
+
+  // No token: try gh only.
   const gh = spawnSync("gh", ["api", `repos/${repo}/issues/${prNumber}/comments`, "--input", "-"], {
     input: payload,
     encoding: "utf8",
   });
   if (gh.status === 0) return { ok: true, via: "gh" };
-  // Fallback: direct API with the token.
-  const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
-  if (token) {
-    try {
-      const res = fetch(`https://api.github.com/repos/${repo}/issues/${prNumber}/comments`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/vnd.github+json",
-          "X-GitHub-Api-Version": "2022-11-28",
-          "Content-Type": "application/json",
-        },
-        body: payload,
-      });
-      if (res.ok) return { ok: true, via: "fetch" };
-      return { ok: false, err: `fetch HTTP ${res.status}: ${gh.stderr || ""}` };
-    } catch (e) {
-      return { ok: false, err: `fetch threw: ${e.message} (gh exit=${gh.status}, gh stderr=${gh.stderr || ""})` };
-    }
-  }
   return { ok: false, err: `gh exit=${gh.status}, gh stderr=${gh.stderr || ""}` };
 }
 
@@ -144,7 +149,7 @@ if (!prNumber || !repo) {
   process.exit(1);
 }
 
-const result = post(JSON.stringify({ body }));
+const result = await post(JSON.stringify({ body }));
 if (result.ok) {
   console.log(`Posted E2E summary to PR #${prNumber} via ${result.via}.`);
   process.exit(0);
@@ -153,6 +158,5 @@ if (result.ok) {
 console.error(`Failed to post comment: ${result.err}`);
 console.error("Body was:\n");
 console.error(body);
-// Persist locally so a follow-up step can commit it if needed.
 writeFileSync("e2e-failures.md", body);
 process.exit(1);

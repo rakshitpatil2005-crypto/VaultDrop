@@ -39,6 +39,12 @@ jobs:
     name: Browser tests (desktop + mobile)
     runs-on: ubuntu-latest
     needs: quality
+    # Permissions needed to post a failure-summary PR comment and to push the
+    # e2e-diag fallback branch when the comment can't be delivered.
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@v4
 
