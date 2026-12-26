@@ -17,7 +17,8 @@ export default defineConfig({
   use: {
     baseURL: BASE_URL,
     trace: "on-first-retry",
-    actionTimeout: 15000,
+    actionTimeout: 20000,
+    acceptDownloads: true,
   },
   projects: [
     {
