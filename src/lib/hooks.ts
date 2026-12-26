@@ -5,6 +5,7 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 import { api, ApiError } from "./api";
 import type {
   ActivityItem,
@@ -45,9 +46,16 @@ export function useLogin() {
 
 export function useLogout() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   return useMutation({
     mutationFn: api.logout,
     onSuccess: () => {
+      // Navigate to the public home page FIRST, then clear the session cache.
+      // Clearing the cache while still on a protected route makes <Protected>
+      // render <Navigate to="/login">, which races with (and wins over) this
+      // navigation. Batching the route change to "/" (a public route, so
+      // Protected unmounts) before the cache clear avoids the redirect.
+      navigate("/", { replace: true });
       qc.setQueryData(qk.me, { user: null });
     },
   });

@@ -98,7 +98,7 @@ export function Layout() {
                     </Link>
                     <button
                       onClick={() => {
-                        logout.mutate(undefined, { onSuccess: () => navigate("/") });
+                        logout.mutate();
                         closeDrawers();
                       }}
                       className="w-full rounded-lg px-2 py-2 text-left text-sm text-vault-danger hover:bg-vault-bg/60"
@@ -166,7 +166,7 @@ export function Layout() {
               <div className="mt-6 border-t border-vault-border pt-4">
                 <button
                   onClick={() => {
-                    logout.mutate(undefined, { onSuccess: () => navigate("/") });
+                    logout.mutate();
                     closeDrawers();
                   }}
                   className="w-full rounded-lg px-3 py-2.5 text-left text-sm text-vault-danger hover:bg-vault-bg/60"
