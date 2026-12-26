@@ -70,18 +70,22 @@ if (!body) {
       `Report size: ${raw.length} bytes.\n\n\`\`\`\n${raw.slice(0, 1500)}\n\`\`\``;
   } else {
     const failures = [];
-    let totalTests = 0;
+    const allTests = [];
     function walk(suite, fileHint) {
       const file = suite.file ?? fileHint;
       for (const spec of suite.specs ?? []) {
         for (const t of spec.tests ?? []) {
-          totalTests++;
-          if (t.ok === false) {
+          const r0 = t.results?.[0] ?? {};
+          const status = r0.status ?? "unknown";
+          const err = r0.errors?.[0]?.message ?? r0.errors?.[0]?.value ?? "";
+          allTests.push({ title: `${file} › ${spec.title}`, ok: t.ok, status, err });
+          // A test failed if ok is false OR the first result status is failed.
+          if (t.ok === false || status === "failed") {
             for (const r of t.results ?? []) {
-              const err = r.errors?.[0]?.message ?? r.errors?.[0]?.value ?? "";
+              const e = r.errors?.[0]?.message ?? r.errors?.[0]?.value ?? "";
               failures.push({
                 title: `${file} › ${spec.title}`,
-                error: String(err).split("\n").slice(0, 8).join("\n").trim(),
+                error: String(e).split("\n").slice(0, 8).join("\n").trim(),
               });
             }
           }
@@ -92,10 +96,14 @@ if (!body) {
     for (const s of report.suites ?? []) walk(s, "");
 
     if (failures.length === 0) {
-      body = `## ❌ E2E failed but no failed tests were found in the report\n\n` +
-        `Total tests parsed: ${totalTests}. The report may be incomplete.\n\n\`\`\`\n${raw.slice(0, 2000)}\n\`\`\``;
+      body = `## ❌ E2E failed but no failed tests were found via ok/status\n\n` +
+        `Total tests parsed: ${allTests.length}. Dumping every test's ok/status for diagnosis:\n\n`;
+      for (const t of allTests) {
+        body += `- **${t.title}** — ok=${t.ok}, status=${t.status}\n`;
+      }
+      body += `\n\`\`\`\n${raw.slice(0, 2500)}\n\`\`\``;
     } else {
-      body = `## ❌ E2E failures (${failures.length} of ${totalTests} tests)\n\n`;
+      body = `## ❌ E2E failures (${failures.length} of ${allTests.length} tests)\n\n`;
       for (const f of failures) {
         body += `### ✖ ${f.title}\n\n\`\`\`\n${f.error || "(no error message)"}\n\`\`\`\n\n`;
       }
