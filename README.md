@@ -384,10 +384,13 @@ this README along with resume points derived from verified features.
 - **Browser tests** (`npm run test:e2e`, Playwright): desktop (Chrome) + mobile
   (Pixel 7) projects covering auth, upload + download, one-time link
   enforcement, drawer/navigation behavior, 404, and the expired/not-found link
-  pages. The webServer builds and serves the SPA + API on one origin.
-- **CI** (`.github/workflows/ci.yml`): typecheck, unit/build tests, production
-  build, then e2e with Playwright browsers installed. Exit codes are never
-  masked.
+  pages. The webServer builds and serves the SPA + API on one origin. **All 16
+  tests pass in CI.**
+- **CI** (`.github/workflows/ci.yml`): a `quality` job (typecheck, unit/build
+  tests, production build) and an `e2e` job that installs Playwright browsers
+  and runs the browser tests. Exit codes are never masked. On e2e failure, CI
+  posts a PR comment summarizing each failed test (the raw job logs are
+  blob-hosted and not always reachable from dev sandboxes).
 
 ---
 

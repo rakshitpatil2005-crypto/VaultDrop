@@ -18,9 +18,9 @@ GitHub Actions.
 | Tests: unit + API-build-in-plain-Node | ✅ Done (15 passing) |
 | Build (SPA + API bundle) | ✅ Done |
 | Typecheck | ✅ Clean |
-| E2E (desktop + mobile) | ✅ Written & wired; runs in CI (browser CDN unreachable in this sandbox) |
+| E2E (desktop + mobile) | ✅ Done — passing in CI (16/16 across desktop + mobile) |
 | README, PROGRESS, CI workflow | ✅ Done |
-| Push + PR | ⏳ Pending |
+| Push + PR | ✅ PR #1 open (branch `arena/80fa6a7e-vaultdrop` → `main`); CI green |
 
 ## What was built
 
@@ -51,8 +51,23 @@ GitHub Actions.
   flow in plain Node + missing-env failure + friendly malformed-JSON error)
 - `npm run build` → SPA (dist/) + API bundle (dist-api/index.cjs)
 - Server serves SPA + `/api/*` on one origin (verified with curl)
-- E2E tests written and typecheck; Chromium CDN is not reachable from this
-  sandbox, so `npm run test:e2e` is verified in GitHub Actions CI instead.
+- E2E: Chromium CDN is not reachable from this sandbox, so `npm run test:e2e`
+  runs in GitHub Actions CI — **all 16 tests pass** across the desktop + mobile
+  projects. CI posts a PR comment summarizing any future failures (the raw job
+  logs are blob-hosted and unreachable from dev sandboxes).
+
+## Notable fixes during e2e hardening
+
+- Upload XHR now sends the session cookie (`withCredentials`) so the authenticated
+  direct-upload route accepts the upload.
+- `Modal` `closeOnNav` no longer closes the dialog immediately on open.
+- Signup/login per-IP rate limits are configurable and raised for the test suite.
+- Auth submit sets the `me` query cache directly (no post-login redirect race).
+- **Logout**: `<AnimatePresence mode="wait">` keeps `<Protected>` mounted during
+  the exit animation, so clearing the session cache made it redirect to `/login`
+  and override the logout navigation to `/`. A `loggingOut` flag lets
+  `<Protected>` skip that redirect during logout, so the browser lands on the
+  home page.
 
 ## Still to do (after PR)
 
