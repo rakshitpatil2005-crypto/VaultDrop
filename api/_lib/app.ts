@@ -631,11 +631,14 @@ export function createApp(opts: CreateAppOptions = {}) {
   app.all(
     "/api/cron/cleanup",
     asyncHandler(async (req, res) => {
-      const cronHeader = req.headers["x-vercel-cron"];
       const auth = req.headers["authorization"];
-      const secretOk = config.CRON_SECRET ? auth === `Bearer ${config.CRON_SECRET}` : false;
-      const vercelOk = cronHeader === "1";
-      if (!vercelOk && !secretOk) throw new HttpError(401, "unauthorized", "Missing cron authorization.");
+      // CRON_SECRET is required. The x-vercel-cron header alone is NOT
+      // sufficient for authorization — it is spoofable by anyone who can reach
+      // the endpoint. A valid bearer secret is always required.
+      const secretOk = Boolean(config.CRON_SECRET) && auth === `Bearer ${config.CRON_SECRET}`;
+      if (!secretOk) {
+        throw new HttpError(401, "unauthorized", "Missing or invalid CRON_SECRET.");
+      }
       const result = await getRepo().deleteExpired();
       const storage = getStorage();
       for (const key of result.storageKeys) {

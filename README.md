@@ -48,7 +48,7 @@ polished, animated dashboard. Built on **Vercel** (serverless API + SPA) and
 - Revoke, extend, and delete actions.
 
 **Automation**
-- Daily **Vercel Cron** cleanup of expired files and links.
+- Daily **secure cleanup** of expired files and links (GitHub Actions cron, gated by `CRON_SECRET`).
 
 **Motion & UX**
 - **3D vault hero** (React Three Fiber) with files flying in.
@@ -244,7 +244,7 @@ All endpoints are under `/api`. Errors return
 ### Cron
 | Method | Path | Description |
 | --- | --- | --- |
-| `ALL` | `/api/cron/cleanup` | Revoke expired links, reclaim orphaned files. Auth: `CRON_SECRET` bearer or Vercel `x-vercel-cron` header. |
+| `ALL` | `/api/cron/cleanup` | Revoke expired links, reclaim orphaned files. Auth: **`CRON_SECRET` bearer required** (the `x-vercel-cron` header alone is not trusted). |
 
 ---
 
@@ -337,10 +337,21 @@ share secrets in chat.**
    - Add **every** variable from the table below. Use the values from Supabase.
    - Redeploy after adding them.
 
-3. **Set the cron** (already declared in `vercel.json`, but confirm)
-   - **Project Settings → Functions → Cron Jobs**.
-   - You should see `0 3 * * *` → `/api/cron/cleanup`. If not, add it.
-   - (Optional) set `CRON_SECRET` and the endpoint will also accept a bearer token.
+3. **Set up cleanup cron (GitHub Actions, not Vercel Cron)**
+   - The cleanup endpoint **requires `CRON_SECRET`** and does **not** trust
+     Vercel's `x-vercel-cron` header on its own (it is spoofable). Vercel's
+     built-in cron only sends that header, so it cannot authenticate the
+     cleanup. Use the included **GitHub Actions workflow**
+     (`.github/workflows/cron-cleanup.yml`) instead:
+   - In **Project Settings → Environment Variables**, set `CRON_SECRET` (required
+     for cleanup) and `VAULTDROP_BASE_URL` (your Vercel URL) as a **Repository
+     Variable** (`vars.VAULTDROP_BASE_URL`) so the workflow can call the endpoint.
+   - Add `CRON_SECRET` as a **Repository Secret** (`secrets.CRON_SECRET`) with the
+     same value. The workflow runs daily at 03:00 UTC and POSTs
+     `/api/cron/cleanup` with `Authorization: Bearer $CRON_SECRET`.
+   - You can also run it manually from the **Actions** tab → **Cron cleanup** →
+     **Run workflow**.
+   - Vercel's own cron jobs are intentionally **not** configured.
 
 4. **Deploy**
    - Click **Deploy** (or push to the branch). The build runs
@@ -357,7 +368,7 @@ share secrets in chat.**
 | `SUPABASE_ANON_KEY` | optional | Supabase API | Public anon key. |
 | `SUPABASE_STORAGE_BUCKET` | for Supabase mode | your bucket name | Default `vaultdrop`. |
 | `DATABASE_URL` | for Supabase mode | Supabase Database | Postgres connection string. |
-| `CRON_SECRET` | optional | generate: `openssl rand -base64 24` | Protects `/api/cron/cleanup`. |
+| `CRON_SECRET` | **Yes** (for cleanup) | generate: `openssl rand -base64 24` | **Required** by `/api/cron/cleanup`. The `x-vercel-cron` header alone is not accepted. |
 | `VAULTDROP_ENV` | optional | — | `auto` (default) / `mock` / `supabase`. |
 | `VAULTDROP_MAX_FILE_BYTES` | optional | — | Max upload bytes. Default `26214400` (25 MB). |
 | `VAULTDROP_ALLOWED_TYPES` | optional | — | Comma-separated MIME allow-list. Empty = sensible default. |

@@ -69,6 +69,27 @@ GitHub Actions.
   `<Protected>` skip that redirect during logout, so the browser lands on the
   home page.
 
+## Vercel deployment fixes
+
+- **API 404s on Vercel**: `vercel.json` had no rewrite for `/api/*`, so Vercel
+  returned 404 at the edge for `/api/auth/*` etc. without invoking the Express
+  function (`api/index.ts`). Added a rewrite `/api/(.*)` → `/api` so all API
+  routes reach the serverless handler; nested routes like `/api/auth/signup`
+  now work. `/api/health` is present.
+- **Cron security**: `/api/cron/cleanup` now **requires `CRON_SECRET`** (bearer)
+  and does **not** trust the `x-vercel-cron` header alone (spoofable). Switched
+  cleanup from Vercel Cron (which can't send the secret) to a GitHub Actions
+  cron workflow that calls the endpoint with the secret.
+- **Prisma on Vercel**: `prisma generate` runs during `npm run build`; the
+  generate script now **fails the build on Vercel** if generation fails, so a
+  broken client can't reach runtime. `@prisma/client` is lazily required only in
+  supabase mode.
+- **Tests**: `tests/api-build.test.ts` now also (a) asserts the `vercel.json`
+  `/api/*` rewrite exists, (b) loads the bundle's **default export** (the
+  serverless handler Vercel invokes) via `http.createServer` and verifies nested
+  routes (`/api/health`, `/api/auth/signup`, `/api/auth/me`), and (c) verifies
+  cron auth requires `CRON_SECRET`. 21 unit/API tests pass.
+
 ## Still to do (after PR)
 
 - User runs the click-by-click Supabase + Vercel setup (see README), enters
